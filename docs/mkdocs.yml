@@ -301,6 +301,7 @@ nav:
           - Configuration: 'usage/configuration.md'
           - Pre & Post Scripts: 'usage/prepost.md'
           - Blocklists: 'usage/blocklists.md'
+          - WAF: 'usage/waf.md'
           - Ipsets: 'usage/ipset.md'
           - Geographical Blocks: 'usage/geoip.md'
           - Troubleshooting:
