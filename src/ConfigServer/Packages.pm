@@ -9,7 +9,7 @@
 #                       Copyright (C) 2006-2025 Jonathan Michaelson
 #                       Copyright (C) 2006-2025 Way to the Web Ltd.
 #   @license            GPLv3
-#   @updated            03.05.2026
+#   @updated            12.18.2026
 #   
 #   This program is free software; you can redistribute it and/or modify
 #   it under the terms of the GNU General Public License as published by
@@ -24,48 +24,55 @@
 #   You should have received a copy of the GNU General Public License
 #   along with this program; if not, see <https://www.gnu.org/licenses>.
 # #
+
 ## no critic (RequireUseWarnings, ProhibitExplicitReturnUndef, ProhibitMixedBooleanOperators, RequireBriefOpen)
+
+# #
+#   Declare › Package
+# #
+
 package ConfigServer::Packages;
+
+# #
+#   Declare › Use
+# #
 
 use strict;
 use warnings;
 use lib '/usr/local/csf/lib';
-use Fcntl qw(:DEFAULT :flock);
-use Carp;
-use ConfigServer::Config;
+use ConfigServer::Config ( );
 
 # #
-#	Packages.pm › Declare › Version
+#   Declare › Version
 # #
 
-our $VERSION 	= 15.10;
+our $VERSION 	= '16.03';
 
 # #
-#	Packages.pm › Declare › Config
+#   Declare › Config
 # #
 
-my $config_obj	= ConfigServer::Config->loadconfig();
-my %config 		= $config_obj->config();
+my $config      = ConfigServer::Config->loadconfig( );
+my %config      = $config->config( );
 
 # #
-#	Packages.pm › Which
+#   Which
 #   
-#   Attempt to locate package binary on a system, similar to the Unix `which` command.
+#   Attempt to locate pkg binary on a syste, similar to unix 'which' command.
 #   
-#   If an absolute or relative path is provided (contains '/'), it checks if
-#   that file exists and is executable.
+#   If absolute or relative path provided (has '/'), check if file exists and
+#   executable.
 #   
-#   Alternatively, it searches the dirs listed in $ENV{PATH}. On Linux, PATH
-#   entries are separated by ':'; we also accept ';'.
+#   As an alt, it searches the dirs listed in $ENV{PATH}. On Linux, PATH
+#   entries separated by ':', also accept ';'.
 #   
-#   In CSF (or other daemons), $PATH may be empty or stripped for
-#   security reasons. If so, we specify a set of common system dirs which are
-#   used as a fallback.
+#   In CSF, $PATH could be empty or stripped. If so, specify a set of common
+#   sys dirs which are used as a fallback.
 #   
-#   Returns the full path to the executable if found, otherwise undef.
+#   Return full path to exec / bin if found, or undef.
 #   
 #   @usage      my $found = _which( '/usr/bin/apt' )
-#   @scope      local
+#   
 #   @param      bin         str                     path to binary
 #   @return                 str                     full path to binary if found, otherwise undef
 # #
@@ -73,11 +80,9 @@ my %config 		= $config_obj->config();
 sub _which
 {
     my ( $bin ) = @_;
-    return undef if !defined $bin || $bin eq "";
 
-    # #
-    #   Absolute/relative path provided
-    # #
+    return undef
+        if !defined $bin || $bin eq "";
 
     if ( $bin =~ m{/} )
     {
@@ -85,19 +90,16 @@ sub _which
     }
 
     my @dirs;
-    my $path    = $ENV{PATH} // "";
+    my $path = defined( $ENV{PATH} ) ? $ENV{PATH} : "";
 
     if ( $path ne "" )
     {
-        # #
-        #   Env variable Linux typically uses ':', but be tolerant of ';'
-        # #
-    
+        # env var uses ':', but allow ';'
         @dirs = grep { defined && $_ ne "" } split( /[:;]/, $path );
     }
 
     # #
-    #   Fallback for daemon/web contexts with a stripped PATH
+    #   Fallback for daemon/web with stripped PATH
     # #
 
     push @dirs, qw(
@@ -112,57 +114,73 @@ sub _which
     foreach my $dir ( @dirs )
     {
         my $full = "$dir/$bin";
-        return $full if -x $full;
+        return $full
+            if -x $full;
     }
 
     return undef;
 }
 
 # #
-#   Packages.pm › Get Command
+#   Get Command
 #   
-#   Determines which package manager is available on the system and builds
-#   a full install command for a given package.
+#   Determine which pkg manager is available on server. Builds full
+#   install command for each pkg.
 #   
-#   First checks using $PATH for candidate binaries. However, when
-#   running CSF (or other daemons), $PATH is often empty or
-#   stripped down for security reasons. Secondary, we check a list of
-#   known locations for each package manager (defined in 'detect =>').
+#   Find pkg manager bins using $PATH.
 #   
-#   Supports hash key `all`, which sets the same package name for all package
-#   managers.
+#   Supports key 'all', uses same pkg name for all managers.
 #   
-#   If package name is different for each package manager, must specify each
-#   key for the package manager's package name individually.
+#   If pkg name different for each manager, specify each key for the
+#   pkg manager's pkg name individually.
+#
+#   Optional keys:
+#       custom      str         cmd shown on every sys, no detection
+#                   hashref     cmd per pkg manager; used when that
+#                               manager detected:
+#                                   eg: { dnf => "dnf ..." }
+#       fallback    str         cmd if no pkg manager matched
+#                                   eg: "cpan LWP::Protocol::https"
+#       prefer      str|arr     pkg manager to try first, in this order; the
+#                               rest show normal order
+#                                   eg: prefer => [ 'cpanm', 'cpan' ]
+#   
+#   Perl module installers 'cpanm' and 'cpan' supported; only when their key
+#   is given. 'all' does not apply to these.
 #   
 #   @usage      my $cmd = getcommand( all => "openssl" );
 #               my $cmd = getcommand( apt => "openssl", pacman => "openssl" );
-#   @scope      public
-#   @param      bin         hash                    keys:   package manager
-#                                                   value:  package name to install
-#   @return                 str                     full path to binary if found, otherwise undef
+#               my $cmd = getcommand( dnf => "perl-Pkgname", fallback => "cpan Pkgname" );
+#               my $cmd = getcommand( custom => { dnf => "dnf --enablerepo=crb install perl-pkgname" } );
+#   
+#   @param      bin         hashref         keys:   pkg manager
+#                                           value:  pkg name to install
+#   @return                 str|undef       path to binary
+#                                               str             bin found
+#                                               undef           no pkg
 # #
 
 sub getcommand
 {
-    my %pkg_for 	= @_;
+    my %pkg_hash    = @_;
+
+    my $all         = delete $pkg_hash{all};
+    my $custom      = delete $pkg_hash{custom};
+    my $fallback    = delete $pkg_hash{fallback};
+    my $prefer      = delete $pkg_hash{prefer};
 
     # #
-    #   foreach my $key ( keys %pkg_for )
-    #   {
-    #       print "$key => $pkg_for{$key}\n";
-    #   }
+    #   Custom › string; same command on every system
     # #
 
-    my $all 		= delete $pkg_for{all};
+    if ( defined $custom and !ref( $custom ) and $custom ne "" )
+    {
+        return wantarray ? ( "custom", "", $custom ) : $custom;
+    }
 
-    # #
-    #   Package Managers
-    #   
-    #   List of all the package managers we support.
-    # #
+    my %custom_mgr  = ref( $custom ) eq "HASH" ? %{ $custom } : ( );
 
-    my @mgrs = (
+    my @managers = (
         {
             name    => "apt",
             detect  => [ "/usr/bin/apt", "/usr/bin/apt-get", "apt", "apt-get" ],
@@ -203,40 +221,200 @@ sub getcommand
             detect  => [ "/usr/bin/csfpkg", "/bin/csfpkg", "csfpkg" ],
             build   => sub { my ( $cmd, $pkg ) = @_; return "$cmd install $pkg"; },
         },
+
+        # #
+        #   Perl module installers; only used if their key is provided.
+        #   'all' does not apply to these (a sys pkg name is NOT a perl
+        #   module name).
+        # #
+
+        {
+            name    => "cpanm",
+            detect  => [ "/usr/local/bin/cpanm", "/usr/bin/cpanm", "cpanm" ],
+            build   => sub { my ( $cmd, $pkg ) = @_; return "$cmd $pkg"; },
+            noall   => 1,
+        },
+        {
+            name    => "cpan",
+            detect  => [ "/usr/bin/cpan", "/usr/local/bin/cpan", "cpan" ],
+            build   => sub { my ( $cmd, $pkg ) = @_; return "$cmd $pkg"; },
+            noall   => 1,
+        },
     );
 
     # #
-    #   Iterate over package managers; find command path / command
+    #   Prefer these first in the order given. Remaining keep their
+    #   normal order after.
+    #
+    #   eg:     prefer => [ 'cpanm', 'cpan' ]
+    #           prefer => 'cpan'
     # #
 
-    foreach my $mgr ( @mgrs )
+    my @prefer = ref( $prefer ) eq "ARRAY" ? @{ $prefer }
+               : ( defined $prefer and $prefer ne "" ) ? ( $prefer )
+               : ( );
+
+    if ( @prefer )
     {
-        my $pkg = defined( $all ) ? $all : $pkg_for{ $mgr->{name} };
-        next if !defined $pkg || $pkg eq "";
+        my %rank;
+        @rank{ @prefer } = ( 0 .. $#prefer );
+
+        my $i = 0;
+        my %pos = map { $_->{name} => $i++ } @managers;
+
+        @managers = sort {
+            ( exists $rank{ $a->{name} } ? $rank{ $a->{name} } : @prefer + $pos{ $a->{name} } )
+                <=>
+            ( exists $rank{ $b->{name} } ? $rank{ $b->{name} } : @prefer + $pos{ $b->{name} } )
+        } @managers;
+    }
+
+    foreach my $manager ( @managers )
+    {
+        my $pkg     = ( defined( $all ) and !$manager->{noall} ) ? $all : $pkg_hash{ $manager->{name} };
+        my $over    = $custom_mgr{ $manager->{name} };
+        $pkg        = "" if !defined $pkg;
+
+        next
+            if $pkg eq "" and ( !defined $over or $over eq "" );
 
         my $cmd;
         my $cmd_path;
-        foreach my $candidate ( @{ $mgr->{detect} } )
+        foreach my $cmd_name ( @{ $manager->{detect} } )
         {
-            if ( my $found = _which( $candidate ) )
+            if ( my $found = _which( $cmd_name ) )
             {
-                # #
-                #   Use the manager (apt vs apt-get) that was found
-                # #
-    
-                $cmd_path   = $found;           # e.g. /usr/bin/apt
-                $cmd        = $cmd_path;        # start with full path
-                $cmd        =~ s{.*/}{};        # becomes: apt (or apt-get, dnf, etc.)
+                $cmd_path   = $found;       # eg: /usr/bin/apt
+                $cmd        = $cmd_path;    # full path
+                $cmd        =~ s{.*/}{};    # 'apt', 'apt-get', 'dnf'
 
                 last;
             }
         }
 
-        next if !$cmd;
+        next
+            if !$cmd;
 
-        my $install = $mgr->{build}->( $cmd, $pkg );
-        return wantarray ? ( $mgr->{name}, $pkg, $install ) : $install;
+        my $install = ( defined $over and $over ne "" )
+            ? $over
+            : $manager->{build}->( $cmd, $pkg );
+
+        return wantarray ? ( $manager->{name}, $pkg, $install ) : $install;
+    }
+
+    if ( defined $fallback and $fallback ne "" )
+    {
+        return wantarray ? ( "fallback", "", $fallback ) : $fallback;
     }
 
     return wantarray ? ( "Unknown", "Unknown", "Unknown" ) : "Unknown";
 }
+
+# #
+#   Has Module
+#   
+#   Check if perl module is installed and can load without issues/err.
+#   Loading it also catches missing dependencies.
+#       eg:     LWP::Protocol::https [without] IO::Socket::SSL
+#   
+#   Results cached
+#
+#   @usage      if ( !hasmodule( 'LWP::Protocol::https' ) ) { ... }
+#
+#   @param      module      str             perl module name
+#   @return                 int             1 installed, 0 missing or invalid name
+# #
+
+my %modcache;
+
+sub hasmodule
+{
+    my ( $module ) = @_;
+
+    return 0
+        if !defined $module or $module !~ /^\w+(?:::\w+)*$/;
+
+    return $modcache{$module}
+        if exists $modcache{$module};
+
+    ( my $file = "$module.pm" ) =~ s{::}{/}g;
+
+    my $ok = eval
+    {
+        local $SIG{__DIE__};
+        local $SIG{__WARN__} = sub { };
+        require $file;
+        1;
+    } ? 1 : 0;
+
+    $modcache{$module} = $ok;
+    return $ok;
+}
+
+# #
+#   Has Bin
+#
+#   Check if program exists and executable
+#
+#   @usage      my $path = hasbin( 'curl' );
+#
+#   @param      bin         str             name or full path of program
+#   @return                 str|undef       full path if found, or undef
+# #
+
+sub hasbin
+{
+    my ( $bin ) = @_;
+    return _which( $bin );
+}
+
+# #
+#   Check Package
+#   
+#   See if a perl module or app is installed. If missing, return the
+#   cmd that the user should run to install it, which is built by
+#   sub { getcommand() }.
+#   
+#   Pass one:
+#       module      str         perl module to check        eg: LWP::Protocol::https
+#       bin         str         program to check            eg: curl
+#
+#   All other keys passed to getcommand() (unchanged):
+#       all, apt, dnf, yum, pacman, apk, zypper, proteus, csfpkg,
+#       cpanm, cpan, custom, fallback, prefer
+#
+#   @usage      my ( $ok, $install ) = checkpackage(
+#                   module      => 'LWP::Protocol::https',
+#                   apt         => 'liblwp-protocol-https-perl',
+#                   dnf         => 'perl-LWP-Protocol-https',
+#                   fallback    => 'cpan LWP::Protocol::https',
+#               );
+#
+#               if ( !$ok ) { print "Install it with: $install\n" }
+#
+#   @return                 list            ( 1, undef, $name )     installed
+#                                           ( 0, $install, $name )  missing
+#                           scalar          undef when installed, or $install
+# #
+
+sub checkpackage
+{
+    my %args        = @_;
+    my $module      = delete $args{module};
+    my $bin         = delete $args{bin};
+    my $name        = defined $module ? $module : $bin;
+
+    my $ok = defined $module ? hasmodule( $module )
+           : defined $bin ? ( hasbin( $bin ) ? 1 : 0 )
+           : 0;
+
+    if ( $ok )
+    {
+        return wantarray ? ( 1, undef, $name ) : undef;
+    }
+
+    my $install = scalar getcommand( %args );
+    return wantarray ? ( 0, $install, $name ) : $install;
+}
+
+1;

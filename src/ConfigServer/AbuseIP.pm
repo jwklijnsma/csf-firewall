@@ -9,7 +9,7 @@
 #                       Copyright (C) 2006-2025 Jonathan Michaelson
 #                       Copyright (C) 2006-2025 Way to the Web Ltd.
 #   @license            GPLv3
-#   @updated            02.12.2026
+#   @updated            12.19.2026
 #   
 #   This program is free software; you can redistribute it and/or modify
 #   it under the terms of the GNU General Public License as published by
@@ -24,22 +24,42 @@
 #   You should have received a copy of the GNU General Public License
 #   along with this program; if not, see <https://www.gnu.org/licenses>.
 # #
+
 ## no critic (RequireUseWarnings, ProhibitExplicitReturnUndef, ProhibitMixedBooleanOperators, RequireBriefOpen)
+
+# #
+#   Declare › Package
+# #
 
 package ConfigServer::AbuseIP;
 
+# #
+#   Declare › Use
+# #
+
 use strict;
 use lib '/usr/local/csf/lib';
-use Carp;
-use IPC::Open3;
-use Net::IP;
-use ConfigServer::Config;
-use ConfigServer::CheckIP qw(checkip);
+use IPC::Open3 ( );
+use Net::IP ( );
+use ConfigServer::Config ( );
+use ConfigServer::CheckIP ( );
 
-use Exporter qw(import);
-our $VERSION     = 1.03;
-our @ISA         = qw(Exporter);
-our @EXPORT_OK   = qw(abuseip);
+# #
+#   Declare › Version
+# #
+
+our $VERSION 	= "16.04";
+
+# #
+#   Declare › Config
+# #
+
+my $config = ConfigServer::Config->loadconfig();
+my %config = $config->config();
+
+# #
+#   Abuse Notify Template
+# #
 
 my $abusemsg 	= 'Abuse Contact for [ip]: [[contact]]
 
@@ -49,20 +69,16 @@ https://abusix.com/global-reporting/abuse-contact-db
 
 abusix.com is neither responsible nor liable for the content or accuracy of this message.';
 
-my $config = ConfigServer::Config->loadconfig();
-my %config = $config->config();
-
 # #
 #   abuseip
 #	
-#   Performs an AbuseIPDB-style abuse contact lookup for a given IP address.
-#	
-#   Validates the IP, converts it into a reverse-DNS format
-#   (IPv4 or IPv6), and queries Abusix via DNS TXT records to retrieve
-#   an abuse contact address.
-#	
-#   If an abuse contact is found, a formatted message is returned using
-#	the configured abuse template.
+#   Perform AbuseIPDB lookup with specified IP addr.
+#   
+#   Validate IP, convert into reverse DNS format, query AbuseIPDB
+#   via DNS TEXT record to get abusix.org info.
+#   
+#   If abuse contact found, format a message and return using
+#   abuse template.
 #	
 #   @param   ip      IP address to check (IPv4 or IPv6)
 #   @return          abuse contact, formatted message (if any found)
@@ -70,93 +86,96 @@ my %config = $config->config();
 
 sub abuseip
 {
-	my $ip = shift;
-	my $abuse = "";
-	my $netip;
-	my $reversed_ip;
+    my ( $ip )  = @_;
+    my $abuse   = "";
+    my $netip;
+    my $ip_reversed;
 
-	if ( checkip(\$ip) )
-	{
+    if ( ConfigServer::CheckIP::checkip( \$ip ) )
+    {
 
-		# #
-		#   Attempt to create a Net::IP object and generate a reverse-DNS formatted
-		#   address. Any fatal errors are trapped so invalid IPs do not terminate
-		#   execution.
-		# #
+        # #
+        #   Attempt to create Net::IP obj, generate reverse DNS formatted addr.
+        # #
 
-		eval
-		{
-			local $SIG{__DIE__} = undef;
-			$netip 			= Net::IP->new( $ip );
-			$reversed_ip 	= $netip->reverse_ip( );
-		};
-		
-		# #
-		#   Normalize the reverse IP by stripping common DNS suffixes.
-		#   Handles both IPv4 (in-addr.arpa) and IPv6 (ip6.arpa) formats,
-		#   including cases where additional data may precede the suffix.
-		# #
+        eval
+        {
+            local $SIG{__DIE__} = undef;
+            $netip              = Net::IP->new( $ip );
+            $ip_reversed        = $netip->reverse_ip( );
+        };
+        
+        # #
+        #   Normalize reverse IP, strip common DNS suffixes.
+        #   Handles both:
+        #       IPv4 (in-addr.arpa)
+        #       IPv6 (ip6.arpa)
+        # #
 
-		if ( $reversed_ip =~ /^(\S+)\.in-addr\.arpa/)
-		{
-			$reversed_ip = $1
-		}
+        if ( $ip_reversed =~ /^(\S+)\.in-addr\.arpa/)
+        {
+            $ip_reversed = $1
+        }
 
-		if ( $reversed_ip =~ /^(\S+)\s+(\S+)\.in-addr\.arpa/)
-		{
-			$reversed_ip = $2
-		}
+        if ( $ip_reversed =~ /^(\S+)\s+(\S+)\.in-addr\.arpa/)
+        {
+            $ip_reversed = $2
+        }
 
-		if ( $reversed_ip =~ /^(\S+)\.ip6\.arpa/)
-		{
-			$reversed_ip = $1
-		}
+        if ( $ip_reversed =~ /^(\S+)\.ip6\.arpa/)
+        {
+            $ip_reversed = $1
+        }
 
-		if ( $reversed_ip =~ /^(\S+)\s+(\S+)\.ip6\.arpa/)
-		{
-			$reversed_ip = $2
-		}
+        if ( $ip_reversed =~ /^(\S+)\s+(\S+)\.ip6\.arpa/)
+        {
+            $ip_reversed = $2
+        }
 
-		if ( $reversed_ip ne "" )
-		{
-			$reversed_ip .= ".abuse-contacts.abusix.org";
+        if ( $ip_reversed ne "" )
+        {
+            $ip_reversed .= ".abuse-contacts.abusix.org";
 
-			my $cmdpid;
-			eval
-			{
-				local $SIG{__DIE__} = undef;
-				local $SIG{'ALRM'} = sub { die };
-	
-				alarm( 10 );
-				my ( $childin, $childout );
-				$cmdpid = open3( $childin, $childout, $childout, $config{HOST},"-W","5","-t","TXT",$reversed_ip );
-				close $childin;
-				my @results = <$childout>;
-				waitpid ( $cmdpid, 0 );
-				chomp @results;
-				if ( $results[ 0 ] =~ /^${reversed_ip}.+"(.*)"$/ )
-				{
-					$abuse = $1
-				}
-				alarm( 0 );
-			};
-	
-			alarm( 0 );
-			if ( $cmdpid =~ /\d+/ and $cmdpid > 1 and kill( 0, $cmdpid ) )
-			{
-				kill( 9, $cmdpid )
-			}
+            my $cmdpid;
+            eval
+            {
+                local $SIG{__DIE__} = undef;
+                local $SIG{'ALRM'}  = sub { die };
+    
+                alarm( 10 );
 
-			if ( $abuse ne "" )
-			{
-				my $msg 	= $abusemsg;
-				$msg 		=~ s/\[ip\]/$ip/g;
-				$msg 		=~ s/\[contact\]/$abuse/g;
+                my ( $childin, $childout );
+                $cmdpid = IPC::Open3::open3( $childin, $childout, $childout, $config{HOST}, "-W", "5", "-t", "TXT", $ip_reversed );
+                close $childin;
 
-				return $abuse, $msg;
-			}
-		}
-	}
+                my @results = <$childout>;
+                waitpid ( $cmdpid, 0 );
+                chomp @results;
+
+                if ( $results[ 0 ] =~ /^${ip_reversed}.+"(.*)"$/ )
+                {
+                    $abuse = $1
+                }
+
+                alarm( 0 );
+            };
+    
+            alarm( 0 );
+            if ( $cmdpid =~ /\d+/ and $cmdpid > 1 and kill( 0, $cmdpid ) )
+            {
+                kill( 9, $cmdpid )
+            }
+
+            if ( $abuse ne "" )
+            {
+                my $msg     = $abusemsg;
+                $msg        =~ s/\[ip\]/$ip/g;
+                $msg        =~ s/\[contact\]/$abuse/g;
+
+                return $abuse, $msg;
+            }
+        }
+    }
 }
 
 1;

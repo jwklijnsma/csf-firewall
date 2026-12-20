@@ -9,7 +9,7 @@
 #                       Copyright (C) 2006-2025 Jonathan Michaelson
 #                       Copyright (C) 2006-2025 Way to the Web Ltd.
 #   @license            GPLv3
-#   @updated            11.05.2026
+#   @updated            11.20.2026
 #   
 #   This program is free software; you can redistribute it and/or modify
 #   it under the terms of the GNU General Public License as published by
@@ -50,15 +50,15 @@ package ConfigServer::Config;
 use strict;
 use lib '/usr/local/csf/lib';
 use version;
-use Fcntl qw( :DEFAULT :flock );
+use Fcntl ( );
 use Carp;
 use IPC::Open3;
-use ConfigServer::Slurp qw( slurp );
-use ConfigServer::JSON qw( decode_json );
-use ConfigServer::Perl::URI qw( uri_escape );
+use ConfigServer::Slurp qw( );
+use ConfigServer::JSON qw( );
+use ConfigServer::Perl::URI qw( );
 
 # #
-#	Config › Declare › Export
+#   Declare › Export
 # #
 
 use Exporter 	qw( import );
@@ -68,13 +68,7 @@ our @EXPORT_OK	= qw( );
 #	Declare › Version
 # #
 
-our $VERSION    = 15.11;
-
-# #
-#   Declare › License
-# #
-
-use constant LICENSE_URL => 'https://license.configserver.dev/';
+our $VERSION    = '16.02';
 
 # #
 #   Declare › IP Regex
@@ -183,7 +177,7 @@ sub loadconfig
 	undef %config;
 	undef $warning;
 
-	my @file = slurp( $configfile );
+	my @file = ConfigServer::Slurp::slurp( $configfile );
 	foreach my $line ( @file )
 	{
 		$line =~ s/$cleanreg//g;
@@ -245,7 +239,7 @@ sub loadconfig
 
 	if ( -e "/proc/sys/net/netfilter/nf_conntrack_helper" and !$config{USE_FTPHELPER} )
 	{
-		my $setting = slurp( "/proc/sys/net/netfilter/nf_conntrack_helper" );
+		my $setting = ConfigServer::Slurp::slurp( "/proc/sys/net/netfilter/nf_conntrack_helper" );
 		chomp $setting;
 
 		if ( $setting == 0 )
@@ -514,7 +508,7 @@ sub loadconfig
 	}
 	else
 	{
-		foreach my $line (slurp("/proc/self/status"))
+		foreach my $line (ConfigServer::Slurp::slurp("/proc/self/status"))
 		{
 			$line =~ s/$cleanreg//g;
 			if ($line =~ /^envID:\s*(\d+)\s*$/)
@@ -630,7 +624,7 @@ sub loadconfig
 	if ( $config{IPV6} and $config{IPV6_SPI} )
 	{
 		open (my $FH, "<", "/proc/sys/kernel/osrelease");
-		flock ($FH, LOCK_SH);
+        CORE::flock( $FH, Fcntl::LOCK_SH() );
 		my @data = <$FH>;
 		close ($FH);
 		chomp @data;
@@ -655,14 +649,14 @@ sub loadconfig
 		if ( -f $config{CLUSTER_SENDTO} )
 		{
 			if ( $config{DEBUG} >= 1 ) 		{ $warning .= "*DEBUG* CLUSTER_SENDTO retrieved from $config{CLUSTER_SENDTO} and set to: " }
-			$config{CLUSTER_SENDTO} 		= join(",", slurp($config{CLUSTER_SENDTO}));
+			$config{CLUSTER_SENDTO} 		= join(",", ConfigServer::Slurp::slurp($config{CLUSTER_SENDTO}));
 			if ( $config{DEBUG} >= 1 )		{ $warning .= "[$config{CLUSTER_SENDTO}]\n" }
 			}
 
 		if ( -f $config{CLUSTER_RECVFROM} )
 		{
 			if ( $config{DEBUG} >= 1 ) 		{ $warning .= "*DEBUG* CLUSTER_RECVFROM retrieved from $config{CLUSTER_RECVFROM} and set to: " }
-			$config{CLUSTER_RECVFROM} 		= join(",", slurp($config{CLUSTER_RECVFROM}));
+			$config{CLUSTER_RECVFROM} 		= join(",", ConfigServer::Slurp::slurp($config{CLUSTER_RECVFROM}));
 			if ( $config{DEBUG} >= 1 ) 		{ $warning .= "[$config{CLUSTER_RECVFROM}]\n" }
 		}
 	}
@@ -715,6 +709,9 @@ sub loadconfig
 #   Config › Get Loaded Config
 #   
 #   Return all currently loaded CSF config settings.
+#   
+#   @test       Note:           Load config, verify returned settings, and confirm changes do not alter internal config
+#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::Config -e 'my $all_ok = 1; my $show = sub { my ( $name, $actual, $expected ) = @_; my $actual_out = defined( $actual ) ? "$actual" : "undef"; my $expected_out = defined( $expected ) ? "$expected" : "undef"; my $status = $actual_out eq $expected_out ? "OK" : "FAILED"; $all_ok = 0 if $status eq "FAILED"; printf "%-24s | %-70s | %-70s | %s\n", $name, $actual_out, $expected_out, $status; }; printf "%-24s | %-70s | %-70s | %s\n", "test", "actual", "expected", "status"; printf "%s\n", "-" x 179; my $config_obj = ConfigServer::Config->loadconfig( ); $show->( "load_type", ref( $config_obj ) || "undef", "ConfigServer::Config" ); my %loaded = ConfigServer::Config::config( ); my $loaded_count = scalar( keys( %loaded ) ); $show->( "config_not_empty", $loaded_count ? "yes" : "no", "yes" ); my ( $setting ) = sort( keys( %loaded ) ); $show->( "setting_selected", defined( $setting ) ? "yes" : "no", "yes" ); my $loaded_value = defined( $setting ) ? $loaded{$setting} : undef; my $get_value = defined( $setting ) ? ConfigServer::Config->get( $setting, undef ) : undef; $show->( "value_matches_get", $loaded_value, $get_value ); $loaded{$setting} = "changed by test" if defined( $setting ); my %after = ConfigServer::Config::config( ); my $after_value = defined( $setting ) ? $after{$setting} : undef; $show->( "internal_unchanged", $after_value, $get_value ); $show->( "setting_count", scalar( keys( %after ) ), $loaded_count ); $show->( "complete", $all_ok ? "OK" : "FAILED", "OK" ); exit( $all_ok ? 0 : 1 );'
 # #
 
 sub config
@@ -725,7 +722,14 @@ sub config
 # #
 #   Config › Reset Loaded Config
 #   
-#   Clear cached config, setting map, and warnings.
+#   Clear loaded config settings, settings map, and warnings.
+#   The next loadconfig() call reads and loads config again.
+#   
+#   @test       Note:           Load, reset, and reload the internal config
+#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::Config -e 'my $all_ok = 1; my $show = sub { my ( $name, $actual, $expected ) = @_; my $actual_out = defined( $actual ) ? "$actual" : "undef"; my $expected_out = defined( $expected ) ? "$expected" : "undef"; my $status = $actual_out eq $expected_out ? "OK" : "FAILED"; $all_ok = 0 if $status eq "FAILED"; printf "%-24s | %-70s | %-70s | %s\n", $name, $actual_out, $expected_out, $status; }; printf "%-24s | %-70s | %-70s | %s\n", "test", "actual", "expected", "status"; printf "%s\n", "-" x 179; my $first_obj = ConfigServer::Config->loadconfig( ); $show->( "first_load_type", ref( $first_obj ) || "undef", "ConfigServer::Config" ); my %before = ConfigServer::Config::config( ); my %settings_before = ConfigServer::Config::configsetting( ); my $config_count = scalar( keys( %before ) ); my $setting_count = scalar( keys( %settings_before ) ); $show->( "config_loaded", $config_count ? "yes" : "no", "yes" ); $show->( "setting_map_loaded", $setting_count ? "yes" : "no", "yes" ); my ( $setting ) = sort( keys( %before ) ); my $value_before = defined( $setting ) ? $before{$setting} : undef; my $reset_status = ConfigServer::Config::resetconfig( ); $show->( "reset_return", $reset_status, undef ); my %after = ConfigServer::Config::config( ); my %settings_after = ConfigServer::Config::configsetting( ); $show->( "config_after_reset", scalar( keys( %after ) ), 0 ); $show->( "map_after_reset", scalar( keys( %settings_after ) ), 0 ); my $get_after = defined( $setting ) ? ConfigServer::Config->get( $setting, "reset default" ) : undef; $show->( "get_after_reset", $get_after, "reset default" ); my $second_obj = ConfigServer::Config->loadconfig( ); $show->( "second_load_type", ref( $second_obj ) || "undef", "ConfigServer::Config" ); my %reloaded = ConfigServer::Config::config( ); my %settings_reloaded = ConfigServer::Config::configsetting( ); my $value_reloaded = defined( $setting ) ? $reloaded{$setting} : undef; $show->( "config_reloaded", scalar( keys( %reloaded ) ), $config_count ); $show->( "map_reloaded", scalar( keys( %settings_reloaded ) ), $setting_count ); $show->( "value_reloaded", $value_reloaded, $value_before ); $show->( "complete", $all_ok ? "OK" : "FAILED", "OK" ); exit( $all_ok ? 0 : 1 );'
+#   
+#   @params     void
+#   @return     void            No value returned
 # #
 
 sub resetconfig
@@ -749,12 +753,53 @@ sub configsetting
 }
 
 # #
+#   Config › Get › Setting
+#   
+#   Returns a single setting either from Config.pm, or from a 
+#   provided config hashref override ($copy).
+#   
+#   Return provided default if the setting is missing.
+#   
+#   @usage      ConfigServer::Config->get( "LF_APACHE_404", 0 );
+#               ConfigServer::Config->get( "LF_APACHE_404", 0, \%config );
+#   
+#   @test       Note:           Test internal and provided config hashes, defaults, and invalid values
+#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::Config -e 'my $all_ok = 1; my $show = sub { my ( $name, $actual, $expected ) = @_; my $actual_out = defined( $actual ) ? "$actual" : "undef"; my $expected_out = defined( $expected ) ? "$expected" : "undef"; my $status = $actual_out eq $expected_out ? "OK" : "FAILED"; $all_ok = 0 if $status eq "FAILED"; printf "%-24s | %-70s | %-70s | %s\n", $name, $actual_out, $expected_out, $status; }; printf "%-24s | %-70s | %-70s | %s\n", "test", "actual", "expected", "status"; printf "%s\n", "-" x 179; my $config_obj = ConfigServer::Config->loadconfig( ); $show->( "load_type", ref( $config_obj ) || "undef", "ConfigServer::Config" ); my %loaded = ConfigServer::Config::config( ); $show->( "loaded_config", keys( %loaded ) ? "yes" : "no", "yes" ); my ( $internal_setting ) = sort( keys( %loaded ) ); my $internal_actual = defined( $internal_setting ) ? ConfigServer::Config->get( $internal_setting, "missing" ) : undef; my $internal_expected = defined( $internal_setting ) ? $loaded{$internal_setting} : undef; $show->( "internal_setting", $internal_setting, $internal_setting ); $show->( "internal_value", $internal_actual, $internal_expected ); my %copy = ( TEST_SETTING => "copy value", EMPTY_SETTING => "" ); $show->( "provided_value", ConfigServer::Config->get( "TEST_SETTING", "default", \%copy ), "copy value" ); $show->( "provided_empty", ConfigServer::Config->get( "EMPTY_SETTING", "default", \%copy ), "" ); $show->( "provided_default", ConfigServer::Config->get( "MISSING_SETTING", "default", \%copy ), "default" ); $show->( "internal_default", ConfigServer::Config->get( "CONFIG_GET_TEST_MISSING_$$", "default" ), "default" ); $show->( "invalid_copy", ConfigServer::Config->get( "TEST_SETTING", "default", [] ), "default" ); $show->( "missing_setting", ConfigServer::Config->get( undef, "default", \%copy ), undef ); $show->( "complete", $all_ok ? "OK" : "FAILED", "OK" ); exit( $all_ok ? 0 : 1 );'
+#   
+#   @params     setting         scalar          Setting name
+#               def             scalar|undef    Value to return if setting missing
+#               copy            hashref|undef   (Optional) config hash override
+#   @return     value           scalar|undef    Loaded setting value / default value
+# #
+
+sub get
+{
+	my ( $class, $setting, $def, $copy ) = @_;
+
+	$setting = _trim( $setting, 1 );
+
+	return undef
+		if !defined( $setting ) or $setting eq "";
+
+	$copy = \%config
+		if !defined( $copy );
+
+	return $def
+		if ref( $copy ) ne "HASH";
+
+	return $copy->{$setting}
+		if exists( $copy->{$setting} );
+
+	return $def;
+}
+
+# #
 #	Config › Get › Single Value
 #	
-#	Read a single setting in csf.conf without needing to load the
-#	entire CSF configuration.
+#	Get a single setting in csf.conf without needing to load the
+#	entire CSF config.
 #	
-#	This does not call loadconfig() or perform any of its config
+#	Does not call loadconfig() or perform any of its config
 #	validation or system checks.
 #	
 #	@usage			ConfigServer::Config->getsingle( "DEBUG" );
@@ -770,8 +815,8 @@ sub getsingle
 	$item = _trim( $item, 1 );
 	return undef if !defined $item || $item eq "";
 
-	open    ( my $IN, "<", $configfile ) or return undef;
-	flock   ( $IN, LOCK_SH );
+	open ( my $IN, "<", $configfile ) or return undef;
+	CORE::flock( $IN, Fcntl::LOCK_SH() );
 
 	my $value;
 	my $found = 0;
@@ -838,11 +883,11 @@ sub getdefault
 
 	if ( -e $defaultsfile )
 	{
-		open        ( my $IN, "<", $defaultsfile ) or die "Cannot open $defaultsfile: $!";
-		flock       ( $IN, LOCK_SH );
-		my @data    = <$IN>;
-		close       ( $IN );
-		chomp       @data;
+		open ( my $IN, "<", $defaultsfile ) or die "Cannot open $defaultsfile: $!";
+		CORE::flock( $IN, Fcntl::LOCK_SH() );
+		my @data = <$IN>;
+		close ( $IN );
+		chomp @data;
 
 		foreach my $line ( @data )
 		{
@@ -985,115 +1030,6 @@ sub systemcmd
 }
 
 # #
-#	Config › Get › License Key
-#	
-#	Returns the sponsor license key from config.
-#	Uses internal %config hash; call after loadconfig().
-#	
-#	@return			str
-# #
-
-sub getLicense
-{
-	return $config{SPONSOR_LICENSE};
-}
-
-# #
-#	Config › Get › License Status
-#	
-#	Returns both the license status of a user, as well as any errors that
-#	may return from the validation process.
-#	
-#	License fetching utilizes URLGET, which can be changed in csf.conf.
-#	Three options available:
-#   	1.  Perl module HTTP::Tiny
-#   	2.  Perl module LWP::UserAgent
-#   	3.  CURL/WGET (set location at the bottom of csf.conf if installed)
-#	
-#	If URLGET = "2"; requires LWP
-#		yum install perl-libwww-perl.noarch perl-LWP-Protocol-https.noarch
-#		apt-get install libwww-perl liblwp-protocol-https-perl
-#	
-#	Without these packages, license response only understands 200 and non-200 codes.
-#	Will not return message.response from json.
-#	
-#	@return			int			isValid		0,1
-#					str			errorMsg
-# #
-
-sub getLicenseStatus
-{
-	my $timeout 	= 3;
-	my $license 	= getLicense();	
-	if ( !$license )
-	{
-		return ( 0, 'No license configured' );
-	}
-
-    # #
-    #   avoid circular dependency
-    # #
-
-	require ConfigServer::URLGet;
-
-	my $urlget = ConfigServer::URLGet->new( $config{URLGET}, "csf/$VERSION", $config{URLPROXY} );
-	if ( !defined $urlget )
-	{
-		$urlget = ConfigServer::URLGet->new( 1, "csf/$VERSION", $config{URLPROXY} );
-	}
-
-	if ( !$urlget )
-	{
-		return ( 0, 'Unable to initialize URL fetcher' );
-	}
-
-	my $licenseEnc = uri_escape( $license );
-	my ( $statusCode, $resp );
-
-	eval
-	{
-		local $SIG{__DIE__} 	= undef;
-		local $SIG{'ALRM'} 		= sub { die "timeout\n" };
-		alarm( $timeout );
-	
-		( $statusCode, $resp )  = $urlget->urlget( LICENSE_URL . "?license=$licenseEnc" );
-		alarm( 0 );
-	};
-	alarm( 0 );
-
-	# #
-	#	Add timeout in case something goes wrong, 
-	#	the user should not be stuck waiting.
-	# #
-
-	if ( $@ )
-	{
-		if ( $@ eq "timeout\n" )
-		{
-			return ( 0, 'License server timeout' );
-		}
-		return ( 0, 'License check failed' );
-	}
-
-	return ( 0, 'Invalid license key' ) if $statusCode;
-
-	my $data = decode_json( $resp );
-	if ( !defined $data )
-	{
-		return ( 0, 'Invalid response from license server' );
-	}
-
-	my $valid 	= $data->{message}{valid} ? 1 : 0;
-	my $msg 	= $data->{message}{response} // 'Unknown error';
-	$msg        = "$msg";
-	$msg        =~ s/[\x00-\x1F\x7F]//g;
-	$msg        =~ s/\s+/ /g;
-	$msg        = substr( $msg, 0, 200 );
-
-	return ( $valid, $msg );
-}
-
-# #
 #	Config › Get › Codename
 #	
 #	Returns the codename based on which control panel a user is running.
@@ -1142,11 +1078,11 @@ sub getdownloadserver
 
 	if ( -e $downloadservers )
 	{
-		open        ( my $DOWNLOAD, "<", $downloadservers );
-		flock       ( $DOWNLOAD, LOCK_SH );
-		my @data    = <$DOWNLOAD>;
-		close       ( $DOWNLOAD );
-		chomp       @data;
+		open ( my $DOWNLOAD, "<", $downloadservers );
+		CORE::flock( $DOWNLOAD, Fcntl::LOCK_SH() );
+		my @data = <$DOWNLOAD>;
+		close ( $DOWNLOAD );
+		chomp @data;
 	
 		foreach my $line ( @data ) 
 		{
@@ -1163,7 +1099,7 @@ sub getdownloadserver
 			}
 		}
 
-		foreach my $line ( slurp( $downloadservers ) ) 
+		foreach my $line ( ConfigServer::Slurp::slurp( $downloadservers ) ) 
 		{
 			$line =~ s/$cleanreg//g;
 			if ( $line =~ /^(?:raw|download|cdn)\./ ) 

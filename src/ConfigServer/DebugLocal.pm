@@ -9,7 +9,7 @@
 #                       Copyright (C) 2006-2025 Jonathan Michaelson
 #                       Copyright (C) 2006-2025 Way to the Web Ltd.
 #   @license            GPLv3
-#   @updated            10.27.2026
+#   @updated            11.19.2026
 #   
 #   This program is free software; you can redistribute it and/or modify
 #   it under the terms of the GNU General Public License as published by
@@ -784,6 +784,150 @@ my %STATUS_CLR =
 );
 
 # #
+#   DebugLocal › Diag › POSIX Exit Test
+#   
+#   Report if POSIX and immediate exit funcs are available.
+#   Terminate current process using the POSIX failure exit status.
+#   
+#   Bypasses normal Perl cleanup, destructors, and END blocks.
+#   
+#   @test       Note:           Run POSIX exit in child process, verify exit status
+#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::DebugLocal -e 'require POSIX; my $expected = POSIX::EXIT_FAILURE( ); my $pid = fork( ); die "Cannot fork: $!\n" if !defined( $pid ); if ( $pid == 0 ) { ConfigServer::DebugLocal::diag_posix_exit( ); POSIX::_exit( 125 ); } my $waited = waitpid( $pid, 0 ); die "Cannot wait for child: $!\n" if $waited != $pid; my $actual = $? >> 8; my $status = $actual == $expected ? "OK" : "FAILED"; printf "%-24s | %-70s | %-70s | %s\n", "test", "actual", "expected", "status"; printf "%s\n", "-" x 179; printf "%-24s | %-70s | %-70s | %s\n", "exit_status", $actual, $expected, $status; printf "%-24s | %-70s | %-70s | %s\n", "complete", $status, "OK", $status; exit( $status eq "OK" ? 0 : 1 );'
+#   
+#   @params     void
+#   @return     status          undef       Test could not run
+#               error           str|undef   Failure reason
+#                                           No return when POSIX::_exit succeeds
+# #
+
+sub diag_posix_exit
+{
+    my $module_loaded   = exists( $INC{"POSIX.pm"} ) ? 1 : 0;
+    my $module_file     = $module_loaded ? $INC{"POSIX.pm"} : "not loaded";
+    my $exit_ready      = defined( POSIX->can( "_exit" ) ) ? 1 : 0;
+
+    my ( $exit_failure, $exit_failure_ready );
+    {
+        local $@;
+        $exit_failure_ready = eval
+        {
+            $exit_failure = POSIX::EXIT_FAILURE( );
+            1;
+        };
+    }
+
+    ConfigServer::DebugLocal::log( 1, "info",
+        "posix_module_loaded",      $module_loaded ? "yes" : "no",
+        "posix_module_file",        $module_file,
+        "posix_exit_ready",         $exit_ready ? "yes" : "no",
+        "exit_failure_ready",       $exit_failure_ready ? "yes" : "no",
+        "exit_failure_status",      defined( $exit_failure ) ? $exit_failure : "unavailable",
+    );
+
+    return ( undef, "POSIX module not loaded" )
+        if !$module_loaded;
+
+    return ( undef, "POSIX::_exit unavailable" )
+        if !$exit_ready;
+
+    return ( undef, "POSIX::EXIT_FAILURE unavailable" )
+        if !$exit_failure_ready;
+
+    POSIX::_exit( $exit_failure );
+}
+
+# #
+#   DebugLocal › Diag › Module Report
+#   
+#   Log every loaded perl module, module file path, and package
+#   version.
+#   
+#   Return info about all detected modules.
+#   
+#   Modules without a defined $VERSION report "not defined".
+#   
+#   @test       Note:           Report loaded modules, verify DebugLocal entry
+#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::DebugLocal -e 'my $all_ok = 1; my $show = sub { my ( $name, $actual, $expected ) = @_; my $actual_out = defined( $actual ) ? "$actual" : "undef"; my $expected_out = defined( $expected ) ? "$expected" : "undef"; my $status = $actual_out eq $expected_out ? "OK" : "FAILED"; $all_ok = 0 if $status eq "FAILED"; printf "%-24s | %-70s | %-70s | %s\n", $name, $actual_out, $expected_out, $status; }; my $modules = ConfigServer::DebugLocal::diag_modules_report( ); my ( $debuglocal ) = grep { $_->{module} eq "ConfigServer::DebugLocal" } @{$modules}; printf "%-24s | %-70s | %-70s | %s\n", "test", "actual", "expected", "status"; printf "%s\n", "-" x 179; $show->( "result_type", ref( $modules ), "ARRAY" ); $show->( "module_count", @{$modules} > 0 ? "nonzero" : "zero", "nonzero" ); $show->( "debuglocal_found", defined( $debuglocal ) ? "yes" : "no", "yes" ); $show->( "debuglocal_file", defined( $debuglocal ) ? $debuglocal->{file} : undef, $INC{"ConfigServer/DebugLocal.pm"} ); $show->( "debuglocal_version", defined( $debuglocal ) ? $debuglocal->{version} : undef, "$ConfigServer::DebugLocal::VERSION" ); $show->( "complete", $all_ok ? "OK" : "FAILED", "OK" ); exit( $all_ok ? 0 : 1 );'
+#   
+#   @params     void
+#   @return     modules         arrayref    Loaded module info
+#               module          str         Module package name
+#               file            str         Path recorded in %INC
+#               version         str         Package version or "not defined"
+# #
+
+sub diag_modules_report
+{
+    ConfigServer::DebugLocal::log(
+        4,
+        "info",
+        "Preparing CSF loaded module report"
+    );
+
+    my @modules;
+    my @module_files = sort grep { /\.pm\z/ } keys( %INC );
+
+    for my $module_file ( @module_files )
+    {
+        my $module  = $module_file;
+        $module     =~ s{\.pm\z}{};
+        $module     =~ s{[\\/]}{::}g;
+
+        my $file    = $INC{$module_file};
+        $file       = "unknown"
+                        if !defined( $file ) or ref( $file ) or $file eq "";
+
+        my $version = "not defined";
+        {
+            no strict "refs";
+
+            my $version_ref = *{"${module}::VERSION"}{SCALAR};
+            if ( defined( $version_ref ) and defined( ${$version_ref} ) )
+            {
+                local $@;
+                my $version_read = eval
+                {
+                    $version = "" . ${$version_ref};
+                    1;
+                };
+
+                $version = "unreadable"
+                    if !$version_read;
+            }
+        }
+
+        my $mod =
+        {
+            module  => $module,
+            file    => $file,
+            version => $version,
+        };
+
+        push( @modules, $mod );
+
+        ConfigServer::DebugLocal::log(
+            4, "info",
+            ConfigServer::DebugLocal::log_singleize(
+                "colon",
+                [
+                    "module",   $module,
+                    "file",     $file,
+                    "version",  $version,
+                ]
+            )
+        );
+    }
+
+    ConfigServer::DebugLocal::log(
+        4,
+        "info",
+        "Loaded CSF module report completed [Count: " . scalar( @modules ) . "]"
+    );
+
+    return \@modules;
+}
+
+# #
 #   DebugLocal › Log
 #   
 #   Prints detailed STDERR outputs for this module.
@@ -857,10 +1001,19 @@ sub log
 
     local $debug_output_active = 1;
 
-  # my $caller      = ( caller( 0 ) )[ 3 ] // 'main';   #log
-    my $caller      = ( caller( 1 ) )[ 3 ] // 'main';
-    my $line_number = ( caller( 0 ) )[ 2 ] // 0;
-    my $status      = 'info';
+  # my $caller = ( caller( 0 ) )[ 3 ];   #log
+  # $caller = 'main'
+  #     if !defined( $caller );
+
+    my $caller = ( caller( 1 ) )[ 3 ];
+    $caller = 'main'
+        if !defined( $caller );
+
+    my $line_number = ( caller( 0 ) )[ 2 ];
+    $line_number = 0
+        if !defined( $line_number );
+
+    my $status = 'info';
 
     if ( @values > 1 && defined( $values[ 0 ] ) && !ref( $values[ 0 ] ) )
     {
