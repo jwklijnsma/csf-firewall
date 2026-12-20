@@ -233,6 +233,55 @@ These blocklists help prevent known spam sources from accessing your server. The
 <br />
 <br />
 
+### AI
+
+IP ranges officially published by AI companies for their crawlers and fetchers. See the [README](https://github.com/jwklijnsma/csf-firewall#ai-lists) for details.
+
+<br />
+
+| Set | Description | Risk | View |
+| --- | --- | --- | --- |
+| `ai_general.ipset` | All AI lists combined (OpenAI + Perplexity) | ⚝⚝⚝⚝⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/ai/ai_general.ipset) |
+| `ai_openai.ipset` | OpenAI crawlers: GPTBot, OAI-SearchBot and ChatGPT-User | ⚝⚝⚝⚝⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/ai/ai_openai.ipset) |
+| `ai_perplexity.ipset` | Perplexity crawlers: PerplexityBot and Perplexity-User | ⚝⚝⚝⚝⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/ai/ai_perplexity.ipset) |
+
+<br />
+<br />
+
+### Crawl
+
+Bulk web crawlers and SEO scrapers. Major search engines are not included (see Privacy).
+
+<br />
+
+| Set | Description | Risk | View |
+| --- | --- | --- | --- |
+| `crawl_general.ipset` | All crawl lists combined (Common Crawl + Ahrefs) | ★⚝⚝⚝⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/crawl/crawl_general.ipset) |
+| `crawl_commoncrawl.ipset` | Common Crawl (CCBot) | ★⚝⚝⚝⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/crawl/crawl_commoncrawl.ipset) |
+| `crawl_ahrefs.ipset` | AhrefsBot SEO crawler | ★⚝⚝⚝⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/crawl/crawl_ahrefs.ipset) |
+
+<br />
+<br />
+
+### Hacking
+
+IPs reported for active attacks: brute-forcing, web exploit attempts and botnet command-and-control.
+
+<br />
+
+| Set | Description | Risk | View |
+| --- | --- | --- | --- |
+| `hacking_blocklistde_all.ipset` | Blocklist.de: all reported attacks | ★★★★⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/hacking/hacking_blocklistde_all.ipset) |
+| `hacking_blocklistde_ssh.ipset` | Blocklist.de: SSH brute-force attackers | ★★★★⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/hacking/hacking_blocklistde_ssh.ipset) |
+| `hacking_blocklistde_apache.ipset` | Blocklist.de: web server exploit attempts | ★★★★⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/hacking/hacking_blocklistde_apache.ipset) |
+| `hacking_blocklistde_bruteforcelogin.ipset` | Blocklist.de: web login brute-force | ★★★★⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/hacking/hacking_blocklistde_bruteforcelogin.ipset) |
+| `hacking_binarydefense.ipset` | Binary Defense Artillery banlist | ★★★★⚝ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/hacking/hacking_binarydefense.ipset) |
+| `hacking_feodo.ipset` | Feodo Tracker: botnet command-and-control servers | ★★★★★ | [view](https://raw.githubusercontent.com/jwklijnsma/csf-firewall/main/blocklists/hacking/hacking_feodo.ipset) |
+
+<br />
+<br />
+<br />
+
 ### Internet Service Providers
 
 These blocklists allow you to filter traffic based on Internet Service Providers (ISPs). They can be used to block or restrict access from specific networks or providers.
