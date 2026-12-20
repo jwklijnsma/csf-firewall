@@ -373,12 +373,13 @@ plugins:
                   case: lower
           post_slugify_separator: "-"
           post_excerpt_max_authors: 2
+          post_excerpt_max_categories: 2
           post_readtime: true
           post_readtime_words_per_minute: 265
           archive: true
           archive_name: Archive
           archive_date_format: MMMM yyyy
-          archive_url_date_format: yyyy
+          archive_url_date_format: yyyy/MM
           archive_url_format: "{date}"
           archive_toc: true
           categories: true
@@ -406,6 +407,18 @@ plugins:
                   - !!python/object/apply:os.getenv [DOCS_SECRET_SPONSOR, "NULL"]
               developer:
                   - !!python/object/apply:os.getenv [DOCS_SECRET_DEVELOPER, "NULL"]
+    - link-embeds:
+          enabled: true
+          name_default: "Untitled Link"
+          desc_default: "No description found"
+          image_default: "https://github.com/Aetherinox/mkdocs-link-embeds/assets/118329232/c0298d98-0910-4235-a88f-0c3e2f704ba7"
+          image_disabled: false
+          favicon_default: "https://github.com/Aetherinox/mkdocs-link-embeds/assets/118329232/b37da9c6-6f17-4c3f-9c94-c346a6f31bfa"
+          favicon_disabled: false
+          favicon_size: 25
+          target: "blank"
+          accent: "FFFFFF1A"
+          verbose: false
     - git-revision-date-localized:
           type: timeago
           enabled: true
@@ -445,4 +458,4 @@ plugins:
     # - macros
 
 copyright: >
-  Copyright &copy; 2025 - 2026 ConfigServer Security & Firewall
+  Copyright &copy; 2024 - 2027 ConfigServer Security & Firewall

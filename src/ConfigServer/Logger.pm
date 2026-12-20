@@ -9,7 +9,7 @@
 #                       Copyright (C) 2006-2025 Jonathan Michaelson
 #                       Copyright (C) 2006-2025 Way to the Web Ltd.
 #   @license            GPLv3
-#   @updated            10.27.2026
+#   @updated            11.20.2026
 #   
 #   This program is free software; you can redistribute it and/or modify
 #   it under the terms of the GNU General Public License as published by
@@ -49,8 +49,8 @@
 #  
 #   
 #   DEBUG LOG:
-#       Description:
-#       -   DEBUG:X accepts value from 0 to 5:
+#       Desc:
+#       -   debug:X accepts value from 0 to 5:
 #               0       Normal logs             Secrets Redacted        Logs 0 only
 #               1       Normal debug logs       Secrets Redacted        Logs 0 - 1
 #               2       Verbose debug logs      Secrets Redacted        Logs 0 - 2
@@ -58,13 +58,13 @@
 #               4       Prolix debug logs       Secrets Redacted        Logs 0 - 4
 #               5       Specialized logs        Secrets Redacted        Logs 0 - 5
 #   
-#       Usage:              ConfigServer::Logger::logfile( "DEBUG:2", "info", "Debug log msg" );
+#       Usage:              ConfigServer::Logger::logfile( "debug:2", "info", "Debug log msg" );
 #       Path (Root):        /var/log/lfd.log
 #       Path (Non-root):    /var/log/lfd_messenger.log
 #   
 #   
 #   NORMAL LOG:
-#       Description:
+#       Desc:
 #       -   Write to lfd.log when running as root.
 #       -   Write to lfd_messenger.log when ruid / euid match and are non-root.
 #       -   Not suppressed or controlled by the DEBUG setting.
@@ -75,7 +75,7 @@
 #   
 #   
 #   ROOT LOG:
-#       Description:
+#       Desc:
 #       -   For specialized root / core CSF functionality.
 #       -   Does not load /etc/csf/csf.conf.
 #       -   Does not write to syslog.
@@ -85,7 +85,7 @@
 #   
 #   
 #   ALL LOG:
-#       Description:
+#       Desc:
 #       -   When running as root, writes to both 'normal' and 'root' logs.
 #       -   Do not use after Messenger drops root privileges because the
 #               'root' log is attempted first.
@@ -96,14 +96,14 @@
 #   
 #   
 #   MESSENGER LOG:
-#       Description:
+#       Desc:
 #       -   Not a directly triggered log type.
-#       -   Triggers when the Logger module is called using TARGET
-#               'normal' or 'DEBUG:X'; AND the LFD Messenger process
-#               is running as MESSENGER_USER.
+#           Triggers when Logger module is called using TARGET
+#               'normal' or 'debug:X'; AND LFD Messenger process
+#               is running as MESSENGER_USER (csf.conf).
 #       -   LFD Messenger starts as root, then changes to
 #               MESSENGER_USER. After changing users, Logger writes
-#               'normal' and DEBUG:X messages to /var/log/lfd_messenger.log.
+#               'normal' and debug:X messages to /var/log/lfd_messenger.log.
 #       -   LFD Messenger process's ruid and euid must match.
 #       -   Log must be owned by MESSENGER_USER and mode 0600.
 #   
@@ -112,11 +112,11 @@
 #   
 #   
 #   SYSLOG:
-#       Description:
+#       Desc:
 #       -   Sends messages to system log.
 #       -   Requires SYSLOG to be enabled in /etc/csf/csf.conf.
 #       -   Requires Sys::Syslog to load successfully.
-#       -   Logs with TARGET 'normal', 'all', 'DEBUG:X' are sent to syslog.
+#       -   Logs with TARGET 'normal', 'all', 'debug:X' are sent to syslog.
 #       -   Logs with TARGET 'root' don't use syslog.
 #   
 #       Usage:              ConfigServer::Logger::logfile( "normal", "info", "Syslog msg" );
@@ -142,6 +142,29 @@ Load module:
 
 Call logfile():
 
+    # #
+    #   1 Argument
+    #   logfile( $message );
+    # #
+
+    ConfigServer::Logger::logfile(
+        "CSF Log msg"
+    );
+
+    # #
+    #   2 Arguments
+    #   logfile( $status, $message );
+    # #
+
+    ConfigServer::Logger::logfile(
+        "warn", "CSF Log msg"
+    );
+
+    # #
+    #   3 Arguments
+    #   logfile( $target, $status, $message );
+    # #
+
     ConfigServer::Logger::logfile(
         "normal", "info", "CSF log message"
     );
@@ -163,7 +186,7 @@ and the most important notes to take into consideration.
 
 =item *
 
-Log messages are written to the persistent log files:
+Log messages are written to persistent log files:
 
     Type            Log Location
     --------------- --------------------------------
@@ -174,7 +197,7 @@ Log messages are written to the persistent log files:
 
 =item *
 
-No log messages are sent to the terminal. For terminal only debug
+No log messages are sent to a terminal. For terminal only debug
 messages; see module C<ConfigServer::DebugLocal>.
 
 =item *
@@ -203,11 +226,11 @@ B<TARGET>:
 
 =item *
 
-C<normal> (default) - Write to the normal LFD log.
+C<normal> (default) - Write to normal LFD log.
 
 =item *
 
-C<root> - Write to the root LFD log.
+C<root> - Write to root LFD log.
 
 =item *
 
@@ -325,17 +348,35 @@ Log destination depends on B<TARGET> AND the user running the process:
 
 =item *
 
-Messenger writes logs to C</var/log/lfd_messenger.log> once the sub 
-C<ConfigServer::Messenger::drop_messenger_privileges()> succeeds, AND
-after the Messenger process's user changes from root to 
-C<MESSENGER_USER> ( defined in C</etc/csf/csf.conf> ).
+When LFD starts Messenger, the Messenger process initially runs as
+root. During initialization, Messenger calls
+C<ConfigServer::Aegis::identity_cage()>, which changes
+the process identity to the user configured by C<MESSENGER_USER> in
+C</etc/csf/csf.conf> and permanently removes root access.
+
+Messenger will then verify that root access cannot be regained.
 
 =item *
 
-Messenger only writes logs when target is C<normal> or C<debug:X>.
+After Messenger module changes its process identity from root to
+C<MESSENGER_USER> and verifies that root access cannot be regained,
+messages sent to C<ConfigServer::Logger::logfile()> using the C<normal>
+or C<debug:X> B<TARGET> are written to C</var/log/lfd_messenger.log>.
 
-Do not use target C<all> after Messenger privilege drops because it
-attempts to write C</var/log/lfd_root.log> first.
+Do not use C<all> after this identity change. The C<all> B<TARGET>
+also writes to C</var/log/lfd_root.log>, which C<MESSENGER_USER> cannot
+access. This security restriction is intentional.
+
+=item *
+
+Messenger begins accepting client connections only after
+C<ConfigServer::Aegis::identity_cage()> changes the
+process identity from root to the UID and GID of C<MESSENGER_USER>.
+
+If the restriction fails before the identity change begins, Messenger
+aborts startup and an error is written to C</var/log/lfd.log>. If a
+failure occurs after the identity change begins, the process exits
+immediately.
 
 =item *
 
@@ -397,58 +438,102 @@ hyphens, with a max length of C<16> chars (C<LOG_STATUS_CHAR_MAX>):
 C<ConfigServer::Logger> writes plain text CSF and LFD messages to
 persistent log files in production environments. Log messages are
 created by calling C<ConfigServer::Logger::logfile()> and specifying
-a string log message. The C<logfile()> subroutine also accepts the
-optional arguments B<TARGET> and B<STATUS>.
+a string log message. The C<logfile()> subroutine also accepts 
+optional args B<TARGET> and B<STATUS>.
 
-When any module calls C<ConfigServer::Logger::logfile()>, the provided
-arguments define how that log will be processed.
-
-    Eg: sub test_sub
+    Eg: # #
+        #   Log with TARGET and STATUS.
+        #   Sets to 'normal' and 'info'
+        # #
+        
+        sub test_sub
         {
             ConfigServer::Logger::logfile(
                 "normal", "info", "Log msg"
             );
         }
 
-B<TARGET>: specifies which log file will receive the message. When
-the app runs a process as root, specifying the targets C<normal> or
-C<debug:X> will make the module write logs to C</var/log/lfd.log>.
-The target C<root> writes logs to C</var/log/lfd_root.log>. The
-target C<all> writes logs to both C</var/log/lfd.log> and
-C</var/log/lfd_root.log>.
+    Eg: # #
+        #   Log without TARGET or STATUS.
+        #   Defaults to 'normal' and 'info'
+        # #
 
-B<STATUS>: adds a label to each log message. Supported labels include
-C<fail>, C<ok>, C<warn>, C<abort>, and C<info>. The label is primarily
-cosmetic and does not affect which log file receives the message.
+        sub test_sub2
+        {
+            ConfigServer::Logger::logfile( "Log msg" );
+        }
+
+B<TARGET>: specifies which log file will get the message. Options are
+C<normal>, C<root>, C<all>, or C<debug:X>.
+
+B<STATUS>: adds a label to each log message. Options are 
+C<fail>, C<ok>, C<warn>, C<abort>, and C<info>. This label is cosmetic.
 
     Eg: lfd[ 355716 ] [lfd::global:3148] [info]: Log with normal target
                                          ^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^
                                          STATUS         MESSAGE
 
-This module maintains a separate log for the B<Messenger> module at
+When calling C<ConfigServer::Logger::logfile()>, the specified target
+will write logs to:
+
+=over 4
+
+=item "B<normal>":
+
+Writes normal logs to C</var/log/lfd.log>.
+
+Writes Messenger logs to C</var/log/lfd_messenger.log>.
+
+=item "B<root>":
+
+Writes root logs to C</var/log/lfd_root.log>.
+
+=item "B<all>":
+
+Writes normal logs to C</var/log/lfd.log>.
+
+Writes root logs to C</var/log/lfd_root.log>.
+
+=item "B<debug:x>":
+
+Writes normal logs to C</var/log/lfd.log>.
+
+Writes debug logs to C</var/log/lfd.log>.
+
+Writes Messenger logs to C</var/log/lfd_messenger.log>.
+
+=back
+
+A separate log is maintained for the B<Messenger> module at
 C</var/log/lfd_messenger.log>. Access to this log is restricted to
-prevent unauthorized users from reading the log's contents.
+prevent unauthorized users from reading the log's contents. Messenger
+logging requires matching real and effective user IDs. The log file
+C</var/log/lfd_messenger.log> must be owned by C<MESSENGER_USER> with
+mode C<0600>.
 
-To write Messenger logs, call C<ConfigServer::Logger::logfile()>
-using target C<normal> or C<debug:X>.
+When LFD starts Messenger, the Messenger process initially runs as
+root. During initialization, Messenger calls
+C<ConfigServer::Aegis::identity_cage()>, which changes
+the process identity to the user configured by C<MESSENGER_USER> in
+C</etc/csf/csf.conf> and permanently removes root access.
 
-Messages begin writing to the Messenger log after
-C<ConfigServer::Messenger::drop_messenger_privileges()> succeeds and
-the Messenger process's user changes from root to C<MESSENGER_USER>.
+Messenger will then verify that root access cannot be regained.
 
-Messenger logging requires matching real and effective user IDs. The
-log file must be owned by C<MESSENGER_USER> with mode C<0600>.
+Once this permission drop occurs and root cannot be regained, 
+any logs sent using C<ConfigServer::Logger::logfile()> with the
+targets C<normal> or C<debug:X> are written to 
+C</var/log/lfd_messenger.log>.
 
-This module also supports defining the target C<debug:X> when calling
-C<ConfigServer::Logger::logfile()>. When the process runs as root,
-debug messages are written to C</var/log/lfd.log> only when the
-C<DEBUG> setting in C</etc/csf/csf.conf> enables the specified level
-that you wish to see logs for.
+Do not use targets C<all> or C<root> after this identity change.
+These targets writes logs to C</var/log/lfd_root.log>, which
+C<MESSENGER_USER> cannot access. This security restriction is
+intentional.
 
-When the process runs as root, debug levels C<0> - C<5> will write log
-messages to C</var/log/lfd.log> only if the level specified by target
+The C<debug:X> target allows debugging messages to be written to 
+C</var/log/lfd.log> when calling C<ConfigServer::Logger::logfile()>.
+These messages are written only if the level specified by target
 C<debug:X> matches or is lower than the C<DEBUG> setting defined in
-C</etc/csf/csf.conf>.
+C</etc/csf/csf.conf>. Valid debug levels are C<0> - C<5>.
 
     Eg: ConfigServer::Logger::logfile( 
             "debug:2", "info", "A debug log"
@@ -468,9 +553,10 @@ syslog.
 
 Log file write errors are reported through C<STDERR>.
 
-When C<ConfigServer::Logger::logfile()> is called by a module, it returns
-a hashref when a message is written or suppressed, or returns C<undef>
-if a log fails to write.
+When C<ConfigServer::Logger::logfile()> is called, it returns a
+hashref, if the write is successful and not suppressed.
+
+If a log fails to write, the hashref will return as C<undef>.
 
 This module does not send messages to the terminal. Use
 C<ConfigServer::DebugLocal> to display debug messages in the terminal.
@@ -495,7 +581,7 @@ Write C<normal> log as root and check the result:
 
     if ( !$result ) { die "Log write failed\n"; }
 
-Logger writes the message to:
+Logger writes log message to file:
 
     /var/log/lfd.log
 
@@ -507,25 +593,25 @@ Write C<normal> log as root without checking the result:
         "normal", "info", "CSF log message"
     );
 
-Logger writes the message to:
+Logger writes log message to file:
 
     /var/log/lfd.log
 
 =item *
 
-Prepare the Messenger log before changing from root to
+Initialize Messenger logs before changing from root to
 C<MESSENGER_USER>:
 
     my ( undef, undef, $uid, $gid ) = getpwnam( $config{MESSENGER_USER} );
 
-    my ( $prepared, $error ) = ConfigServer::Logger::msngr_log_prepare(
-        $uid,
-        $gid
+    my ( $log_ok, $log_err ) = ConfigServer::Logger::msngr_log_initialize(
+        $messenger_uid,
+        $messenger_gid,
     );
 
-    if ( !$prepared )
+    if ( !$log_ok )
     {
-        die "Messenger log preparation failed: $error\n";
+        die "Messenger log initialization failed: $log_err\n";
     }
 
 After LFD changes from root to C<MESSENGER_USER>, use the same
@@ -535,7 +621,7 @@ C<normal> log call:
         "normal", "info", "Messenger log message"
     );
 
-Logger writes the message to:
+Logger writes log message to file:
 
     /var/log/lfd_messenger.log
 
@@ -580,32 +666,26 @@ Write to target C<root> using status C<info>:
 Write to both C<normal> and C<root> using target C<all> and status
 C<ok>:
 
-    ConfigServer::Logger::logfile(
-        "all", "ok", "CSF log msg"
-    );
+    ConfigServer::Logger::logfile( "all", "ok", "CSF log msg" );
 
 =item *
 
 Write to target C<debug:4> using status C<info>:
 
-    ConfigServer::Logger::logfile(
-        "DEBUG:4", "info", "CSF log msg"
-    );
+    ConfigServer::Logger::logfile( "debug:4", "info", "CSF log msg" );
 
 =item *
 
 Write to target C<root> using custom status C<testing>:
 
-    ConfigServer::Logger::logfile(
-        "root", "testing", "CSF log msg"
-    );
+    ConfigServer::Logger::logfile( "root", "testing", "CSF log msg" );
 
 =item *
 
 Each example below writes the same message to the normal log.
-C<DEBUG:0> is treated as a normal log target.
+C<debug:0> is treated as a normal log target.
 
-    ConfigServer::Logger::logfile( "DEBUG:0", "info", "Message" );
+    ConfigServer::Logger::logfile( "debug:0", "info", "Message" );
     ConfigServer::Logger::logfile( "info", "Message" );
     ConfigServer::Logger::logfile( "normal", "info", "Message" );
 
@@ -709,6 +789,7 @@ use File::Basename ();
 use File::Path ();
 use File::stat ();
 use POSIX ();
+use Sys::Hostname ( );
 use utf8 ();
 use ConfigServer::Config ();
 use ConfigServer::Secrets ();
@@ -861,11 +942,11 @@ use constant
 #   module reads the DEBUG setting from /etc/csf/csf.conf:
 #       DEBUG = "1"
 #   
-#   The DEBUG setting in csf.conf decides which DEBUG:X log messages
+#   The DEBUG setting in csf.conf decides which debug:X log messages
 #   are written to file.
 #   
 #   DEBUG_LEVEL_MAX
-#       Highest DEBUG:X log level accepted by logfile().
+#       Highest debug:X log level accepted by logfile().
 #       Used as current debug level if testing on Windows;
 #           (Windows env does not load /etc/csf/csf.conf)
 # #
@@ -902,6 +983,75 @@ my %STATUS_MAP =
     'abort' => 'abort',
     'info'  => 'info',
 );
+
+# #
+#   Logger › Terminal Colors › Map
+#   
+#   List of colors
+# #
+
+my %C =
+(
+    end             => "\e[0m",
+    bold            => "\e[1m",
+    dim             => "\e[2m",
+    uline           => "\e[4m",
+    blink           => "\e[5m",
+    white           => "\e[38;5;255m",
+    greyl           => "\e[38;5;251m",
+    greym           => "\e[38;5;245m",
+    greyd           => "\e[38;5;242m",
+    redl            => "\e[38;5;210m",
+    redm            => "\e[38;5;203m",
+    redd            => "\e[38;5;196m",
+    purplel         => "\e[38;5;177m",
+    purplem         => "\e[38;5;201m",
+    purpled         => "\e[38;5;90m",
+    bluel           => "\e[38;5;39m",
+    bluem           => "\e[38;5;33m",
+    blued           => "\e[38;5;25m",
+    fuchsial        => "\e[38;5;211m",
+    fuchsiam        => "\e[38;5;205m",
+    fuchsiad        => "\e[38;5;197m",
+    orangel         => "\e[38;5;214m",
+    orangem         => "\e[38;5;208m",
+    oranged         => "\e[38;5;166m",
+    yellowl         => "\e[38;5;226m",
+    yellowm         => "\e[38;5;220m",
+    yellowd         => "\e[38;5;214m",
+    greenl          => "\e[38;5;47m",
+    greenm          => "\e[38;5;78m",
+    greend          => "\e[38;5;71m",
+    navy            => "\e[38;5;62m",
+    olive           => "\e[38;5;144m",
+    peach           => "\e[38;5;204m",
+    cyan            => "\e[38;5;6m",
+    bgEnd           => "\e[49m",
+    fgEnd           => "\e[39m",
+    bgVerbose       => "\e[1;38;5;15;48;5;125m",    # white on purple
+    bgDebug         => "\e[1;38;5;15;48;5;237m",    # white on dark grey
+    bgInfo          => "\e[1;38;5;15;48;5;27m",     # white on blue
+    bgOk            => "\e[1;38;5;15;48;5;64m",     # white on green
+    bgWarn          => "\e[1;38;5;16;48;5;214m",    # black on orange/yellow
+    bgDanger        => "\e[1;38;5;15;48;5;202m",    # white on orange-red
+    bgError         => "\e[1;38;5;15;48;5;160m",    # white on red
+    bgBlueDark      => "\e[1;38;5;15;48;5;25m",     # white on dark blue
+    bgYellowDark    => "\e[1;38;5;15;48;5;172m",    # white on dark yellow/orange
+);
+
+# #
+#   Logger › Terminal Colors › Get
+#   
+#   Return terminal color map used for output.
+#   
+#   @params     void
+#   @return     colors          hashref         terminal color esc seq
+# #
+
+sub colors
+{
+    return { %C };
+}
 
 # #
 #   Logger › Config › Load
@@ -958,7 +1108,7 @@ sub _config_load
     # #
     #   Windows does not load /etc/csf/csf.conf.
     #   
-    #   Allow any DEBUG:X log level and disable syslog so that   the
+    #   Allow any debug:X log level and disable syslog so that   the
     #   ConfigServer::Logger module can run tests in Windows.
     #   
     #   @todo       Possibly add Windows support for Config module
@@ -1045,19 +1195,15 @@ sub _syslog_load
 # #
 
 my $hostname = HOSTNAME_DEFAULT;
-if ( -e '/proc/sys/kernel/hostname' )
 {
-    if ( open( my $hostname_file, '<', '/proc/sys/kernel/hostname' ) )
-    {
-        my $hostname_read = <$hostname_file>;
-        close( $hostname_file );
+    local $@;
+    my $hostname_read = eval { Sys::Hostname::hostname( ) };
 
-        if ( defined( $hostname_read ) )
-        {
-            $hostname_read =~ s/[\r\n]+\z//;
-            $hostname = $hostname_read
-                if $hostname_read ne '';
-        }
+    if ( defined( $hostname_read ) and $hostname_read ne '' )
+    {
+        $hostname_read =~ s/[\r\n]+\z//;
+        $hostname = $hostname_read
+            if $hostname_read ne '';
     }
 }
 
@@ -1068,9 +1214,7 @@ if ( -e '/proc/sys/kernel/hostname' )
 
 my $hostshort = ( split( /\./, $hostname, 2 ) )[ 0 ];
 $hostshort = HOSTNAME_DEFAULT
-    if !defined( $hostshort ) or
-       length( $hostshort ) > HOSTNAME_LABEL_CHAR_MAX or
-       $hostshort !~ /\A[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\z/;
+    if !defined( $hostshort ) or length( $hostshort ) > HOSTNAME_LABEL_CHAR_MAX or $hostshort !~ /\A[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\z/;
 
 # #
 #   Logger › Paths › Normal Log
@@ -1131,6 +1275,111 @@ sub _root_log_path
 sub _msngr_log_path
 {
     return LOGFILE_DIR . '/' . LOGFILE_MESSENGER;
+}
+
+
+# #
+#   Logs › Prepare
+#   
+#   Called by:
+#       log_*
+# #
+
+sub _log_prepare
+{
+    my ( %opts )		= @_;
+    my $level           = $opts{level}		|| 'INFO';      #  INFO, WARN, FAIL, PASS, DBUG
+    my $msg             = $opts{msg}		|| '';
+    my $color_prefix    = $opts{color}		|| '';
+    my $label      		= $opts{label}		|| 0;
+
+    $msg =~ s/\n+$//;
+
+    my $tag 			= sprintf( "   %s %-5s%s", $color_prefix, $level, $C{end} );
+    my $txt 			= sprintf( "%s  %s%s", $C{greym}, $msg, $C{end} );
+
+    # #
+    #	label (no tag)
+    # #
+
+    if ( $label )
+    {
+        printf "%-20s %-65s\n", "", $txt;
+        return;
+    }
+
+    # #
+    #	Normal Message
+    # #
+
+    printf "%-44s %-65s\n", $tag, $txt;
+}
+
+# #
+#   Log › Types 
+#   
+#   @usage                  logwarn( "This is a warning" );
+#                           logwarn( "CSF has thrown a $C{yellowl}warning$C{greym}" );
+#   @returns                null
+# #
+
+sub loglabel
+{
+    my ( $msg ) 	= @_;
+    _log_prepare(
+        msg			=> $msg,
+        label  		=> 1
+    );
+}
+
+sub loginfo
+{
+    my ( $msg ) 	= @_;
+    _log_prepare(
+        msg			=> $msg,
+        level       => 'INFO',
+        color       => $C{bgInfo},
+    );
+}
+
+sub logwarn
+{
+    my ( $msg ) 	= @_;
+    _log_prepare(
+        msg     	=> " $msg",
+        level   	=> 'WARN',
+        color   	=> $C{bgWarn}
+    );
+}
+
+sub logfail
+{
+    my ( $msg )		= @_;
+    _log_prepare(
+        msg     	=> " $msg",
+        level   	=> 'FAIL',
+        color   	=> $C{bgError}
+    );
+}
+
+sub logpass
+{
+    my ( $msg )		= @_;
+    _log_prepare(
+        msg     	=> "$msg",
+        level   	=> 'PASS',
+        color   	=> $C{bgOk}
+    );
+}
+
+sub logdebug
+{
+    my ( $msg )		= @_;
+    _log_prepare(
+        msg     	=> " $msg",
+        level   	=> 'DBUG',
+        color   	=> $C{bgDebug}
+    );
 }
 
 # #
@@ -1264,7 +1513,7 @@ sub _logger_handle_finish
 #                               Target:     root
 #                               Status:     info
 #   
-#   @params     type            str         (Optional) normal, root, all, or DEBUG:X
+#   @params     type            str         (Optional) normal, root, all, or debug:X
 #               status          str|int     (Optional) log status
 #               message         any         Message / obj to redact and log
 #   
@@ -1328,7 +1577,10 @@ sub logfile
     $message            = ConfigServer::Secrets::redact_obj_log( $message );
 
     my @caller_direct   = caller( 0 );
-    my $file            = $caller_direct[ 1 ] // 'unknown';
+    my $file            = $caller_direct[ 1 ];
+    $file               = 'unknown'
+                            if !defined( $file );
+
     my $line            = $caller_direct[ 2 ];
     my $sub             = ( caller( 1 ) )[ 3 ];
 
@@ -1386,8 +1638,8 @@ sub logfile
     # #
 
     # #
-    #   @usage      Logger::logfile( "DEBUG:0", "info", "This is a debug msg" );
-    #               Logger::logfile( "DEBUG:5", "info", "This is a debug msg" );
+    #   @usage      Logger::logfile( "debug:0", "info", "This is a debug msg" );
+    #               Logger::logfile( "debug:5", "info", "This is a debug msg" );
     # #
 
     if ( $type =~ /\ADEBUG:([0-9])\z/i and $1 <= DEBUG_LEVEL_MAX )
@@ -1451,7 +1703,7 @@ sub logfile
         my ( $root_ok, $root_err )  = _log_add( $logfile_root, $root_line );
         if ( !$root_ok )
         {
-            print STDERR "[ERROR] Unable to write log file [$logfile_root]: $root_err\n";
+            print STDERR "[ERROR] Unable to write log file [ $logfile_root ]: $root_err\n";
             return;
         }
 
@@ -1518,7 +1770,7 @@ sub logfile
     _syslog_load( );
 
     my $logfile     = _normal_log_path( $logdir );
-    $normal_line    = "$date_ts $hostshort " . LOGFILE_PROCESS . "[ $$ ] [$src] [$status]" . ( $debug_type ne "" ? " [$debug_type]" : "" ) . ": $message\n";
+    $normal_line    = "$date_ts $hostshort " . LOGFILE_PROCESS . "[ $$ ] [ $src ] [ $status ]" . ( $debug_type ne "" ? " [$debug_type]" : "" ) . ": $message\n";
 
     my $ruid        = $^O eq 'MSWin32' ? $< : POSIX::getuid( );
     my $euid        = $^O eq 'MSWin32' ? $> : POSIX::geteuid( );
@@ -1526,18 +1778,16 @@ sub logfile
     # #
     #   Logfile › Type › Normal / Debug › Messenger
     #   
-    #   @important      After ConfigServer::Messenger::drop_messenger_privileges()
-    #                   succeeds, logs can be written to /var/log/lfd_messenger.log
-    #                   by going to ConfigServer/Messenger.pm, and calling logfile()
-    #                   with either target 'normal' or 'debug:x'.
-    #                       logfile( "normal", "info", "Messenger log" );
-    #                       logfile( "debug:1", "info", "Messenger log" );
+    #   @warn       During init, Messenger runs identity_cage(),
+    #               which changes the process user from root to
+    #               MESSENGER_USER, and verifies that root access
+    #               cannot be regained.
     #   
-    #                   Do not use the 'all' target after the privilege drop since it
-    #                   attempts to write to lfd_root.log first.
+    #               After this change, use only the targets 'normal'
+    #               or 'debug:X' to write to /var/log/lfd_messenger.log.
     #   
-    #                   First expected Messenger log:
-    #                       Messenger initialized securely as MESSENGER_USER
+    #               Target 'all' will not have perms to write to
+    #               lfd_root.log.
     # #
 
     if ( $ruid != ROOT_UID or $euid != ROOT_UID )
@@ -1567,7 +1817,7 @@ sub logfile
         my ( $written, $write_err ) = _log_add( $logfile, $normal_line );
         if ( !$written )
         {
-            print STDERR "[ERROR] Unable to write log file [$logfile]: $write_err\n";
+            print STDERR "[ERROR] Unable to write log file [ $logfile ]: $write_err\n";
             return;
         }
 
@@ -1578,9 +1828,10 @@ sub logfile
     #   Logfile › Syslog Enabled
     #   
     #   Log lfd messages to SYSLOG in addition to selected log file.
-    #   Must have the perl module Sys::Syslog installed to use
+    #   Must have module Sys::Syslog installed to use
     #   
     #   Configured in /etc/csf/csf.conf
+    #       SYSLOG = "1"
     #   
     #   @test       Note:           Test SYSLOG without having to fire up CSF. Makes life easier.
     #               Command:        sudo env DEBUG=4 perl -I. -MSys::Syslog -e 'eval { Sys::Syslog::openlog("lfd","ndelay,pid","user"); Sys::Syslog::syslog("info","%s","CSF SYSLOG TEST"); Sys::Syslog::closelog(); 1 } or die "Syslog failed\n"; print "Sent\n";'
@@ -1602,20 +1853,16 @@ sub logfile
 
         if ( $syslog_written )
         {
-            ConfigServer::DebugLocal::log( 1, 'ok',
-                "process:[" . LOGFILE_PROCESS . "] status:[syslog write completed]"
-            );
+            ConfigServer::DebugLocal::log( 1, 'ok', "process:[" . LOGFILE_PROCESS . "] status:[syslog write completed]" );
         }
         else
         {
-            ConfigServer::DebugLocal::log( 1, 'warn',
-                "process:[" . LOGFILE_PROCESS . "] status:[syslog write failed]"
-            );
+            ConfigServer::DebugLocal::log( 1, 'warn', "process:[" . LOGFILE_PROCESS . "] status:[syslog write failed]" );
         }
     }
 
     # #
-    #   Summary of what is returned
+    #   Return Summary
     #   
     #   @tag[2001]      Logger::logfile:return
     #   
@@ -1636,9 +1883,9 @@ sub logfile
     #                       1 = message suppressed and not written
     #   
     #   target          Final log target written
-    #                       - normal
-    #                       - root
-    #                       - all
+    #                       Options:    normal
+    #                                   root
+    #                                   all
     #   
     #   status          Final mapped status
     #                       Eg:         "warn"
@@ -1651,15 +1898,15 @@ sub logfile
     #   
     #   debug_level     DEBUG level requested by caller:
     #                       Eg:         3
-    #                       Returns:    undef for a normal/root/all log
+    #                       Return:     undef for a normal/root/all log
     #   
     #   root_line       Complete formatted log written to root log
     #                       Eg:         "Oct 11 04:10:00 csf lfd[ 1234 ] [ROOT] [Logger.pm::test_sub():454] [info]: Message\n"
-    #                       Returns:    undef if no root log was written
+    #                       Return:     undef if no root log was written
     #   
     #   line            Complete line written to normal or Messenger log
     #                       Eg:         "Oct 11 04:10:00 csf lfd[ 1234 ] [Logger.pm::test_sub():454] [info]: Message\n"
-    #                       Returns:    undef if no normal log was written
+    #                       Return:     undef if no normal log was written
     # #
 
     return
@@ -1679,35 +1926,35 @@ sub logfile
 }
 
 # #
-#   Logger › Messenger › Prepare
+#   Logger › Messenger › Initialize
 #	
-#	Prepare Messenger log before Messenger drops root privileges.
+#   Set up the Messenger logs before Messenger changes from root to
+#   MESSENGER_USER.
+#   
+#   Apply / verify required owner, group, and file perms.
 #   
 #   @test       Note:           Reject missing Messenger owner ids
-#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::Logger -e 'my ($status, $error) = ConfigServer::Logger::msngr_log_prepare(undef, undef); print q{Status: }, (defined($status) ? $status : q{undef}), qq{\nError: $error\n};'
-#               Result:         Status: undef
-#                               Error:  Messenger log owner IDs are invalid
+#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::Logger -e 'my ($status, $error) = ConfigServer::Logger::msngr_log_initialize(undef, undef); print q{Status: }, (defined($status) ? $status : q{undef}), qq{\nError: $error\n};'
 #   
 #   @params     uid             int         Messenger user id
 #               gid             int         Messenger group id
 #   
-#   @return     status          int|undef   Preparation result
-#                                               1           Log prep success
-#                                               undef       Log prep fail
+#   @return     status          int|undef   Initialzation result
+#                                               1           Log init success
+#                                               undef       Log init fail
 #               error           str|undef   Error message
-#                                               str         Log prep fail
-#                                               undef       Log prep success
+#                                               str         Log init fail
+#                                               undef       Log init success
 # #
 
-sub msngr_log_prepare
+sub msngr_log_initialize
 {
     my ( $uid, $gid ) = @_;
 
-    ConfigServer::DebugLocal::log( 1, 'info',
-        "path:[" . _msngr_log_path( ) . "] status:[preparing messenger log]"
-    );
+    my $log_path = _msngr_log_path( );
+    ConfigServer::DebugLocal::log( 1, 'info', "path:[$log_path] status:[initializing messenger log]" );
 
-    return _msngr_log_prepare( _msngr_log_path( ), $uid, $gid );
+    return _msngr_log_setup( $log_path, $uid, $gid );
 }
 
 # #
@@ -1742,8 +1989,7 @@ sub _logger_id_normalize
 
     # reject $id 0 or numeric $id above max uid/gid value
     return
-        if $id eq '' or
-           ( length( $id ) == LOG_OWNER_ID_MAX_DIGIT and $id gt LOG_OWNER_ID_MAX );
+        if $id eq '' or ( length( $id ) == LOG_OWNER_ID_MAX_DIGIT and $id gt LOG_OWNER_ID_MAX );
 
     # normalized $id
     return 0 + $id;
@@ -1841,8 +2087,7 @@ sub _msngr_is_line_valid
 
     # reject oversize lines, null bytes, contains cr, or missing final newline
     return 0
-        if $line_byte_len > LOG_LINE_BYTE_MAX or
-            $line !~ /\A[^\x00\r\n]*\n\z/;
+        if $line_byte_len > LOG_LINE_BYTE_MAX or $line !~ /\A[^\x00\r\n]*\n\z/;
 
     return 1;
 }
@@ -2480,16 +2725,16 @@ sub _log_write
     return ( 1, undef );
 }
 
-
 # #
-#	Logger › Messenger › Prepare › Log
+#	Logger › Messenger › Setup Log
 #	
 #	Validate, create, secure, and verify the Messenger log file.
 #   
 #   @test       Note:           Reject invalid Messenger owner ids
-#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::Logger -e 'my ($status, $error) = ConfigServer::Logger::_msngr_log_prepare(q{/var/log/lfd_messenger.log}, undef, undef); print q{Status: }, (defined($status) ? $status : q{undef}), qq{\nError: $error\n};'
-#               Result:         Status: undef
-#                               Error:  Messenger log owner ids are invalid
+#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::Logger -e 'my ($status, $error) = ConfigServer::Logger::_msngr_log_setup(q{/var/log/lfd_messenger.log}, undef, undef); print q{Status: }, (defined($status) ? $status : q{undef}), qq{\nError: $error\n};'
+#   
+#               Note:           Successful test
+#               Command:        sudo env DEBUG=4 perl -I. -MConfigServer::Logger -e 'my ( undef, undef, $uid, $gid ) = getpwnam( "csf" ); die "User csf not found\n" if !defined( $uid ) or !defined( $gid ); my ( $status, $error ) = ConfigServer::Logger::_msngr_log_setup( "/var/log/lfd_messenger.log", $uid, $gid ); print "Status: ", ( defined( $status ) ? $status : "undef" ), "\n"; print "Error: ", ( defined( $error ) ? $error : "undef" ), "\n"; exit( defined( $status ) && $status == 1 && !defined( $error ) ? 0 : 1 );'
 #   
 #   @params     path            str         Absolute Messenger log path
 #               uid             any         Messenger uid to normalize
@@ -2503,11 +2748,10 @@ sub _log_write
 #                                               undef       Successful (No error)
 # #
 
-sub _msngr_log_prepare
+sub _msngr_log_setup
 {
     my ( $path, $uid, $gid ) = @_;
 
-    # normalize owner uid / gid
     my %owner =
     (
         uid => scalar _logger_id_normalize( $uid ),
@@ -2533,7 +2777,7 @@ sub _msngr_log_prepare
             "path:[$path] status:[uid or gid missing]"
         );
 
-        return ( undef, "Messenger log owner IDs are invalid" );
+        return ( undef, "Configured Messenger account invalid; create a dedicated user that does not have root" );
     }
 
     # log file state before and after prep
@@ -2562,21 +2806,20 @@ sub _msngr_log_prepare
     {
         my ( $log ) = @_;
 
-        # apply required owner, group, perms
+        # apply req owner, group, perms
         my $is_secure =
         (
-            chown( $owner{uid}, $owner{gid}, $log ) == 1 and
-            chmod( MESSENGER_LOG_MODE, $log ) == 1
+            chown( $owner{uid}, $owner{gid}, $log ) == 1 and chmod( MESSENGER_LOG_MODE, $log ) == 1
         );
 
         # stop if ownership or perms can't be applied
         if ( !$is_secure )
         {
             ConfigServer::DebugLocal::log( 1, 'warn',
-                "path:[$path] status:[Messenger log ownership or permissions could not be applied]"
+                "path:[$path] status:[Messenger log ownership or perms could not be applied]"
             );
 
-            return ( undef, "Messenger log ownership or permissions could not be applied" );
+            return ( undef, "Messenger log ownership or perms could not be applied" );
         }
 
         return ( 1, undef );
@@ -3014,10 +3257,8 @@ sub _msngr_file_validate
         " status:[validate: start]"
     );
 
-    return ( undef, "Messenger log file identity is unsafe" )
-        if !defined( $named ) or
-            !defined( $opened ) or
-            $named_identity ne $opened_identity;
+    return ( undef, "Messenger log file identity unsafe" )
+        if !defined( $named ) or !defined( $opened ) or $named_identity ne $opened_identity;
 
     # check required perm mode, group, and owner for Messenger log file
     my $policy_err = _msngr_file_policy_err(
