@@ -627,6 +627,94 @@ jobs:
                   fi
 
             # #
+            #   Generate › AI
+            #
+            #   IP ranges officially published by AI companies for their crawlers and fetchers. These are meant to be
+            #   used to BLOCK AI training / search / user-fetch bots at the firewall level, independent of robots.txt.
+            #
+            #   @resources      https://developers.openai.com/api/docs/bots
+            #                   https://docs.perplexity.ai/guides/bots
+            # #
+
+            - name: '🧱 Generate › AI'
+              id: task_blocklist_generate_ai
+              run: |
+                  #   AI › OpenAI (GPTBot, OAI-SearchBot, ChatGPT-User)
+                  (
+                      curl -sSL -A "${{ env.USERAGENT }}" https://openai.com/gptbot.json | jq -r '.prefixes[]? | .ipv4Prefix//empty,.ipv6Prefix//empty'
+                      curl -sSL -A "${{ env.USERAGENT }}" https://openai.com/searchbot.json | jq -r '.prefixes[]? | .ipv4Prefix//empty,.ipv6Prefix//empty'
+                      curl -sSL -A "${{ env.USERAGENT }}" https://openai.com/chatgpt-user.json | jq -r '.prefixes[]? | .ipv4Prefix//empty,.ipv6Prefix//empty'
+                  ) | $GITHUB_WORKSPACE/.github/scripts/bl-format.sh blocklists/ai/ai_openai.ipset
+
+                  #   AI › Perplexity (PerplexityBot, Perplexity-User)
+                  (
+                      curl -sSL -A "${{ env.USERAGENT }}" https://www.perplexity.com/perplexitybot.json | jq -r '.prefixes[]? | .ipv4Prefix//empty,.ipv6Prefix//empty'
+                      curl -sSL -A "${{ env.USERAGENT }}" https://www.perplexity.com/perplexity-user.json | jq -r '.prefixes[]? | .ipv4Prefix//empty,.ipv6Prefix//empty'
+                  ) | $GITHUB_WORKSPACE/.github/scripts/bl-format.sh blocklists/ai/ai_perplexity.ipset
+
+                  #   AI › Combined (all AI lists above)
+                  cat blocklists/ai/ai_openai.ipset blocklists/ai/ai_perplexity.ipset | grep -vE '^\s*(#|;|$)' | $GITHUB_WORKSPACE/.github/scripts/bl-format.sh blocklists/ai/ai_general.ipset
+
+            # #
+            #   Generate › Crawl
+            #
+            #   IP ranges of bulk web crawlers / scrapers / SEO bots. Search engines (Google, Bing, DuckDuckGo, Apple)
+            #   are intentionally NOT included here; those live in the privacy lists.
+            #
+            #   @resources      https://commoncrawl.org/ccbot
+            #                   https://help.ahrefs.com/getting-started-with-ahrefs/ahrefs-explained/what-is-the-list-of-your-ip-ranges
+            # #
+
+            - name: '🧱 Generate › Crawl'
+              id: task_blocklist_generate_crawl
+              run: |
+                  #   Crawl › Common Crawl (CCBot)
+                  curl -sSL -A "${{ env.USERAGENT }}" https://index.commoncrawl.org/ccbot.json | jq -r '.prefixes[]? | .ipv4Prefix//empty,.ipv6Prefix//empty' | $GITHUB_WORKSPACE/.github/scripts/bl-format.sh blocklists/crawl/crawl_commoncrawl.ipset
+
+                  #   Crawl › Ahrefs (AhrefsBot)
+                  curl -sSL -A "${{ env.USERAGENT }}" https://api.ahrefs.com/v3/public/crawler-ips | jq -r '.ips[].ip_address | select( . != null )' | $GITHUB_WORKSPACE/.github/scripts/bl-format.sh blocklists/crawl/crawl_ahrefs.ipset
+
+                  #   Crawl › Combined (all crawl lists above)
+                  cat blocklists/crawl/crawl_commoncrawl.ipset blocklists/crawl/crawl_ahrefs.ipset | grep -vE '^\s*(#|;|$)' | $GITHUB_WORKSPACE/.github/scripts/bl-format.sh blocklists/crawl/crawl_general.ipset
+
+            # #
+            #   Generate › Hacking
+            #
+            #   IPs reported for active attacks: SSH / login brute-forcing, web exploit attempts, and botnet command & control.
+            #
+            #   @resources      https://www.blocklist.de/en/export.html
+            #                   https://www.binarydefense.com/banlist.txt
+            #                   https://feodotracker.abuse.ch/blocklist/
+            # #
+
+            - name: '🧱 Generate › Hacking'
+              id: task_blocklist_generate_hacking
+              run: |
+                  #   Hacking › Blocklist.de › All attacks
+                  run_hacking_bde_all=".github/scripts/bl-plain.sh blocklists/hacking/hacking_blocklistde_all.ipset https://lists.blocklist.de/lists/all.txt"
+                  eval "./$run_hacking_bde_all"
+
+                  #   Hacking › Blocklist.de › SSH brute-force
+                  run_hacking_bde_ssh=".github/scripts/bl-plain.sh blocklists/hacking/hacking_blocklistde_ssh.ipset https://lists.blocklist.de/lists/ssh.txt"
+                  eval "./$run_hacking_bde_ssh"
+
+                  #   Hacking › Blocklist.de › Web server exploits (Apache / Nginx)
+                  run_hacking_bde_apache=".github/scripts/bl-plain.sh blocklists/hacking/hacking_blocklistde_apache.ipset https://lists.blocklist.de/lists/apache.txt"
+                  eval "./$run_hacking_bde_apache"
+
+                  #   Hacking › Blocklist.de › Web login brute-force (WordPress, Joomla, ...)
+                  run_hacking_bde_login=".github/scripts/bl-plain.sh blocklists/hacking/hacking_blocklistde_bruteforcelogin.ipset https://lists.blocklist.de/lists/bruteforcelogin.txt"
+                  eval "./$run_hacking_bde_login"
+
+                  #   Hacking › Binary Defense Artillery banlist
+                  run_hacking_bds=".github/scripts/bl-plain.sh blocklists/hacking/hacking_binarydefense.ipset https://www.binarydefense.com/banlist.txt"
+                  eval "./$run_hacking_bds"
+
+                  #   Hacking › Feodo Tracker (botnet C2)
+                  run_hacking_feodo=".github/scripts/bl-plain.sh blocklists/hacking/hacking_feodo.ipset https://feodotracker.abuse.ch/downloads/ipblocklist.txt"
+                  eval "./$run_hacking_feodo"
+
+            # #
             #   Generate › Internet Service Provider
             #
             #   @resources      https://ftp.arin.net/info/asn.txt
